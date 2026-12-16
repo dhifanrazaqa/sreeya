@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import ProtectedRoute from './components/ProtectedRoute';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import AdminPage from './pages/AdminPage';
 import LoginPage from './pages/LoginPage';
 
 function RootRedirect() {
@@ -11,12 +12,12 @@ function RootRedirect() {
   return <Navigate to={user.role === 'ADMIN' ? '/admin' : '/user'} replace />;
 }
 
-function PlaceholderPage({ title }) {
+function UserPlaceholder() {
   return (
     <div className="min-h-screen bg-gray-50">
       <Navbar />
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6">
-        <h2 className="text-base font-semibold text-gray-900">{title}</h2>
+        <h2 className="text-base font-semibold text-gray-900">Halaman User</h2>
       </main>
     </div>
   );
@@ -33,7 +34,7 @@ export default function App() {
             path="/admin"
             element={
               <ProtectedRoute allowedRole="ADMIN">
-                <PlaceholderPage title="Halaman Admin" />
+                <AdminPage />
               </ProtectedRoute>
             }
           />
@@ -41,7 +42,7 @@ export default function App() {
             path="/user"
             element={
               <ProtectedRoute allowedRole="USER">
-                <PlaceholderPage title="Halaman User" />
+                <UserPlaceholder />
               </ProtectedRoute>
             }
           />

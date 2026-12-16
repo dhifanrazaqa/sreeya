@@ -1,0 +1,319 @@
+import { useCallback, useEffect, useState } from 'react';
+import api, { getErrorMessage } from '../api/client';
+import Modal from '../components/Modal';
+import Navbar from '../components/Navbar';
+import { AssetStatusBadge } from '../components/StatusBadge';
+
+const INITIAL_ASSET_FORM = {
+  name: '',
+  assetCode: '',
+  category: '',
+  status: 'AVAILABLE',
+};
+
+export default function AdminPage() {
+  const [assets, setAssets] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  // Asset Add/Edit Modal
+  const [assetModalOpen, setAssetModalOpen] = useState(false);
+  const [editingAsset, setEditingAsset] = useState(null);
+  const [assetForm, setAssetForm] = useState(INITIAL_ASSET_FORM);
+  const [assetFormError, setAssetFormError] = useState('');
+  const [assetSubmitting, setAssetSubmitting] = useState(false);
+
+  // Asset Delete Modal
+  const [deletingAsset, setDeletingAsset] = useState(null);
+  const [deleteError, setDeleteError] = useState('');
+  const [deleteSubmitting, setDeleteSubmitting] = useState(false);
+
+  const showNotice = (msg) => {
+    setNotice(msg);
+    setTimeout(() => setNotice(''), 3500);
+  };
+
+  const fetchData = useCallback(async () => {
+    setPageError('');
+    try {
+      const assetsRes = await api.get('/api/admin/assets');
+      setAssets(assetsRes.data);
+    } catch (err) {
+      setPageError(getErrorMessage(err, 'Gagal memuat data.'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  const openCreateAssetModal = () => {
+    setEditingAsset(null);
+    setAssetForm(INITIAL_ASSET_FORM);
+    setAssetFormError('');
+    setAssetModalOpen(true);
+  };
+
+  const openEditAssetModal = (asset) => {
+    setEditingAsset(asset);
+    setAssetForm({
+      name: asset.name,
+      assetCode: asset.assetCode,
+      category: asset.category,
+      status: asset.status,
+    });
+    setAssetFormError('');
+    setAssetModalOpen(true);
+  };
+
+  const handleSaveAsset = async (e) => {
+    e.preventDefault();
+    setAssetFormError('');
+
+    if (!assetForm.name.trim() || !assetForm.assetCode.trim() || !assetForm.category.trim()) {
+      setAssetFormError('Nama aset, kode aset, dan kategori wajib diisi.');
+      return;
+    }
+
+    setAssetSubmitting(true);
+    try {
+      const payload = {
+        name: assetForm.name.trim(),
+        assetCode: assetForm.assetCode.trim(),
+        category: assetForm.category.trim(),
+        status: assetForm.status,
+      };
+      if (editingAsset) {
+        await api.put(`/api/admin/assets/${editingAsset.id}`, payload);
+        showNotice('Aset berhasil diperbarui.');
+      } else {
+        await api.post('/api/admin/assets', payload);
+        showNotice('Aset berhasil ditambahkan.');
+      }
+      setAssetModalOpen(false);
+      await fetchData();
+    } catch (err) {
+      setAssetFormError(getErrorMessage(err, 'Gagal menyimpan aset.'));
+    } finally {
+      setAssetSubmitting(false);
+    }
+  };
+
+  const handleConfirmDeleteAsset = async () => {
+    if (!deletingAsset) return;
+    setDeleteError('');
+    setDeleteSubmitting(true);
+    try {
+      await api.delete(`/api/admin/assets/${deletingAsset.id}`);
+      setDeletingAsset(null);
+      showNotice('Aset berhasil dihapus.');
+      await fetchData();
+    } catch (err) {
+      setDeleteError(getErrorMessage(err, 'Gagal menghapus aset.'));
+    } finally {
+      setDeleteSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <Navbar />
+
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-8">
+        {pageError && (
+          <div className="px-4 py-2.5 text-sm text-red-700 bg-red-50 border border-red-200 rounded">
+            {pageError}
+          </div>
+        )}
+        {notice && (
+          <div className="px-4 py-2.5 text-sm text-green-700 bg-green-50 border border-green-200 rounded">
+            {notice}
+          </div>
+        )}
+
+        {/* Tabel Aset */}
+        <section>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-base font-semibold text-gray-900">Daftar Aset</h2>
+            <button
+              type="button"
+              onClick={openCreateAssetModal}
+              className="px-3 py-1.5 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 rounded cursor-pointer"
+            >
+              + Tambah Aset
+            </button>
+          </div>
+
+          <div className="bg-white border border-gray-200 rounded-lg overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-gray-50 text-gray-600 text-xs border-b border-gray-200">
+                <tr>
+                  <th className="px-4 py-2.5 font-medium">Kode Aset</th>
+                  <th className="px-4 py-2.5 font-medium">Nama</th>
+                  <th className="px-4 py-2.5 font-medium">Kategori</th>
+                  <th className="px-4 py-2.5 font-medium">Status</th>
+                  <th className="px-4 py-2.5 font-medium text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-200">
+                {loading ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-6 text-center text-gray-400">
+                      Memuat...
+                    </td>
+                  </tr>
+                ) : assets.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-6 text-center text-gray-400">
+                      Belum ada aset.
+                    </td>
+                  </tr>
+                ) : (
+                  assets.map((asset) => (
+                    <tr key={asset.id}>
+                      <td className="px-4 py-3 font-mono text-xs text-gray-700">
+                        {asset.assetCode}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-gray-900">{asset.name}</td>
+                      <td className="px-4 py-3 text-gray-600">{asset.category}</td>
+                      <td className="px-4 py-3">
+                        <AssetStatusBadge status={asset.status} />
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap space-x-3">
+                        <button
+                          type="button"
+                          onClick={() => openEditAssetModal(asset)}
+                          className="text-xs font-medium text-gray-700 hover:text-gray-900 underline cursor-pointer"
+                        >
+                          Ubah
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeletingAsset(asset);
+                            setDeleteError('');
+                          }}
+                          className="text-xs font-medium text-red-600 hover:text-red-800 underline cursor-pointer"
+                        >
+                          Hapus
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      {/* Modal Tambah / Ubah Aset */}
+      <Modal
+        isOpen={assetModalOpen}
+        onClose={() => setAssetModalOpen(false)}
+        title={editingAsset ? 'Ubah Aset' : 'Tambah Aset'}
+      >
+        {assetFormError && (
+          <div className="mb-4 px-3 py-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded">
+            {assetFormError}
+          </div>
+        )}
+        <form onSubmit={handleSaveAsset} className="space-y-3.5" noValidate>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Nama Aset</label>
+            <input
+              type="text"
+              value={assetForm.name}
+              onChange={(e) => setAssetForm({ ...assetForm, name: e.target.value })}
+              className="w-full px-3 py-2 text-sm border border-gray-300 rounded focus:outline-none focus:border-gray-900"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Kode Aset</label>
+            <input
+              type="text"
+              value={assetForm.assetCode}
+              onChange={(e) => setAssetForm({ ...assetForm, assetCode: e.target.value })}
+              className="w-full px-3 py-2 text-sm border border-gray-300 rounded focus:outline-none focus:border-gray-900"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Kategori</label>
+            <input
+              type="text"
+              value={assetForm.category}
+              onChange={(e) => setAssetForm({ ...assetForm, category: e.target.value })}
+              className="w-full px-3 py-2 text-sm border border-gray-300 rounded focus:outline-none focus:border-gray-900"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Status Ketersediaan
+            </label>
+            <select
+              value={assetForm.status}
+              onChange={(e) => setAssetForm({ ...assetForm, status: e.target.value })}
+              className="w-full px-3 py-2 text-sm border border-gray-300 rounded bg-white focus:outline-none focus:border-gray-900"
+            >
+              <option value="AVAILABLE">Tersedia</option>
+              <option value="UNAVAILABLE">Tidak Tersedia</option>
+            </select>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setAssetModalOpen(false)}
+              className="px-3.5 py-2 text-sm text-gray-700 border border-gray-300 rounded hover:bg-gray-100 cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={assetSubmitting}
+              className="px-3.5 py-2 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 disabled:opacity-50 rounded cursor-pointer"
+            >
+              {assetSubmitting ? 'Menyimpan...' : 'Simpan'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal Hapus Aset */}
+      <Modal
+        isOpen={Boolean(deletingAsset)}
+        onClose={() => setDeletingAsset(null)}
+        title="Hapus Aset"
+      >
+        {deleteError && (
+          <div className="mb-4 px-3 py-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded">
+            {deleteError}
+          </div>
+        )}
+        <p className="text-sm text-gray-600">
+          Hapus aset <span className="font-medium text-gray-900">{deletingAsset?.name}</span> (
+          {deletingAsset?.assetCode})?
+        </p>
+        <div className="flex justify-end gap-2 mt-5">
+          <button
+            type="button"
+            onClick={() => setDeletingAsset(null)}
+            className="px-3.5 py-2 text-sm text-gray-700 border border-gray-300 rounded hover:bg-gray-100 cursor-pointer"
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            disabled={deleteSubmitting}
+            onClick={handleConfirmDeleteAsset}
+            className="px-3.5 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded cursor-pointer"
+          >
+            {deleteSubmitting ? 'Menghapus...' : 'Hapus'}
+          </button>
+        </div>
+      </Modal>
+    </div>
+  );
+}
