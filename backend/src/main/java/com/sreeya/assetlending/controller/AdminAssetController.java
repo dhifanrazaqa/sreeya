@@ -2,13 +2,13 @@ package com.sreeya.assetlending.controller;
 
 import com.sreeya.assetlending.dto.AssetRequest;
 import com.sreeya.assetlending.dto.AssetResponse;
+import com.sreeya.assetlending.dto.PageResponse;
+import com.sreeya.assetlending.entity.AssetStatus;
 import com.sreeya.assetlending.service.AssetService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/assets")
@@ -21,8 +21,13 @@ public class AdminAssetController {
     }
 
     @GetMapping
-    public List<AssetResponse> getAllAssets() {
-        return assetService.getAllAssets();
+    public PageResponse<AssetResponse> getAllAssets(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) AssetStatus status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size
+    ) {
+        return assetService.getAllAssets(search, status, page, size);
     }
 
     @PostMapping

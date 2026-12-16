@@ -2,6 +2,7 @@ package com.sreeya.assetlending.service;
 
 import com.sreeya.assetlending.dto.CreateLoanRequest;
 import com.sreeya.assetlending.dto.LoanResponse;
+import com.sreeya.assetlending.dto.PageResponse;
 import com.sreeya.assetlending.entity.Asset;
 import com.sreeya.assetlending.entity.AssetStatus;
 import com.sreeya.assetlending.entity.LoanRequest;
@@ -12,10 +13,11 @@ import com.sreeya.assetlending.exception.ResourceNotFoundException;
 import com.sreeya.assetlending.repository.AssetRepository;
 import com.sreeya.assetlending.repository.LoanRequestRepository;
 import com.sreeya.assetlending.repository.UserRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
 
 @Service
 public class LoanService {
@@ -73,20 +75,22 @@ public class LoanService {
     }
 
     @Transactional(readOnly = true)
-    public List<LoanResponse> getUserLoans(String username) {
+    public PageResponse<LoanResponse> getUserLoans(String username, LoanStatus status, int page, int size) {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new ResourceNotFoundException("User tidak ditemukan"));
 
-        return loanRequestRepository.findByUserIdOrderByCreatedAtDesc(user.getId()).stream()
-                .map(this::toResponse)
-                .toList();
+        Pageable pageable = PageRequest.of(Math.max(0, page), clampSize(size));
+        Page<LoanResponse> result = loanRequestRepository.searchUserLoans(user.getId(), status, pageable)
+                .map(this::toResponse);
+        return PageResponse.from(result);
     }
 
     @Transactional(readOnly = true)
-    public List<LoanResponse> getAllLoans() {
-        return loanRequestRepository.findAllByOrderByCreatedAtDesc().stream()
-                .map(this::toResponse)
-                .toList();
+    public PageResponse<LoanResponse> getAllLoans(LoanStatus status, String search, int page, int size) {
+        Pageable pageable = PageRequest.of(Math.max(0, page), clampSize(size));
+        Page<LoanResponse> result = loanRequestRepository.searchAllLoans(status, normalizeSearch(search), pageable)
+                .map(this::toResponse);
+        return PageResponse.from(result);
     }
 
     @Transactional
@@ -139,6 +143,14 @@ public class LoanService {
 
         loan.setStatus(LoanStatus.RETURNED);
         return toResponse(loanRequestRepository.save(loan));
+    }
+
+    private String normalizeSearch(String search) {
+        return (search == null || search.isBlank()) ? null : search.trim();
+    }
+
+    private int clampSize(int size) {
+        return Math.min(Math.max(1, size), 100);
     }
 
     private String normalizeNote(String note) {

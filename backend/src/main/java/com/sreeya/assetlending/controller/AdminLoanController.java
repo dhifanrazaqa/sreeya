@@ -2,11 +2,11 @@ package com.sreeya.assetlending.controller;
 
 import com.sreeya.assetlending.dto.LoanResponse;
 import com.sreeya.assetlending.dto.LoanReviewRequest;
+import com.sreeya.assetlending.dto.PageResponse;
+import com.sreeya.assetlending.entity.LoanStatus;
 import com.sreeya.assetlending.service.LoanService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/loans")
@@ -19,8 +19,13 @@ public class AdminLoanController {
     }
 
     @GetMapping
-    public List<LoanResponse> getAllLoans() {
-        return loanService.getAllLoans();
+    public PageResponse<LoanResponse> getAllLoans(
+            @RequestParam(required = false) LoanStatus status,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size
+    ) {
+        return loanService.getAllLoans(status, search, page, size);
     }
 
     @PatchMapping("/{id}/approve")

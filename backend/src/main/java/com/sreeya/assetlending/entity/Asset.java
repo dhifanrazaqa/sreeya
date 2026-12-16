@@ -7,10 +7,17 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name = "assets")
+@Table(
+    name = "assets",
+    indexes = {
+        @Index(name = "idx_asset_status", columnList = "status"),
+        @Index(name = "idx_asset_category", columnList = "category")
+    }
+)
 public class Asset {
 
     @Id
