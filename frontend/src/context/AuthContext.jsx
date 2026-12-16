@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import api, { TOKEN_KEY } from '../api/client';
+import api from '../api/client';
 
 const AuthContext = createContext(null);
 
@@ -8,33 +8,25 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const token = localStorage.getItem(TOKEN_KEY);
-    if (!token) {
-      setLoading(false);
-      return;
-    }
-
     api
       .get('/api/auth/profile')
       .then((res) => setUser(res.data))
-      .catch(() => {
-        localStorage.removeItem(TOKEN_KEY);
-        setUser(null);
-      })
+      .catch(() => setUser(null))
       .finally(() => setLoading(false));
   }, []);
 
   const login = async (username, password) => {
     const res = await api.post('/api/auth/login', { username, password });
-    const { token, user: profile } = res.data;
-    localStorage.setItem(TOKEN_KEY, token);
-    setUser(profile);
-    return profile;
+    setUser(res.data);
+    return res.data;
   };
 
-  const logout = () => {
-    localStorage.removeItem(TOKEN_KEY);
-    setUser(null);
+  const logout = async () => {
+    try {
+      await api.post('/api/auth/logout');
+    } finally {
+      setUser(null);
+    }
   };
 
   return (

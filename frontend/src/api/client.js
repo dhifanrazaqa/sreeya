@@ -2,33 +2,22 @@ import axios from 'axios';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
 
-export const TOKEN_KEY = 'asset_lending_token';
-
 const api = axios.create({
   baseURL: API_URL,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
-});
-
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem(TOKEN_KEY);
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
 });
 
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     const status = error.response?.status;
-    const isLoginRequest = error.config?.url?.includes('/api/auth/login');
-    if (status === 401 && !isLoginRequest) {
-      localStorage.removeItem(TOKEN_KEY);
-      if (window.location.pathname !== '/login') {
-        window.location.href = '/login';
-      }
+    const url = error.config?.url || '';
+    const isAuthCheck = url.includes('/api/auth/login') || url.includes('/api/auth/profile');
+    if (status === 401 && !isAuthCheck && window.location.pathname !== '/login') {
+      window.location.href = '/login';
     }
     return Promise.reject(error);
   }
