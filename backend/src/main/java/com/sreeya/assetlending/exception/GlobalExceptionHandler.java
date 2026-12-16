@@ -9,7 +9,9 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+@RestControllerAdvice
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -20,8 +22,8 @@ public class GlobalExceptionHandler {
         }
 
         return ResponseEntity.badRequest().body(Map.of(
-                "message", "Validation failed",
-                "details", errors));
+                "message", "Validasi input gagal",
+                "errors", errors));
     }
 
     @ExceptionHandler(BadCredentialsException.class)
