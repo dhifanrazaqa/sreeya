@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import api, { getErrorMessage } from '../api/client';
 import Modal from '../components/Modal';
 import Navbar from '../components/Navbar';
+import Pagination from '../components/Pagination';
 import { AssetStatusBadge, LoanStatusBadge } from '../components/StatusBadge';
 
 const INITIAL_ASSET_FORM = {
@@ -11,10 +12,23 @@ const INITIAL_ASSET_FORM = {
   status: 'AVAILABLE',
 };
 
+const PAGE_SIZE = 10;
+
 export default function AdminPage() {
-  const [assets, setAssets] = useState([]);
-  const [loans, setLoans] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // Assets state + filters + pagination
+  const [assetsPage, setAssetsPage] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
+  const [assetsLoading, setAssetsLoading] = useState(true);
+  const [assetSearch, setAssetSearch] = useState('');
+  const [assetStatusFilter, setAssetStatusFilter] = useState('');
+  const [assetPageNum, setAssetPageNum] = useState(0);
+
+  // Loans state + filters + pagination
+  const [loansPage, setLoansPage] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
+  const [loansLoading, setLoansLoading] = useState(true);
+  const [loanSearch, setLoanSearch] = useState('');
+  const [loanStatusFilter, setLoanStatusFilter] = useState('');
+  const [loanPageNum, setLoanPageNum] = useState(0);
+
   const [pageError, setPageError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -43,25 +57,45 @@ export default function AdminPage() {
     setTimeout(() => setNotice(''), 3500);
   };
 
-  const fetchData = useCallback(async () => {
-    setPageError('');
+  const fetchAssets = useCallback(async () => {
+    setAssetsLoading(true);
     try {
-      const [assetsRes, loansRes] = await Promise.all([
-        api.get('/api/admin/assets'),
-        api.get('/api/admin/loans'),
-      ]);
-      setAssets(assetsRes.data);
-      setLoans(loansRes.data);
+      const params = { page: assetPageNum, size: PAGE_SIZE };
+      if (assetSearch.trim()) params.search = assetSearch.trim();
+      if (assetStatusFilter) params.status = assetStatusFilter;
+      const res = await api.get('/api/admin/assets', { params });
+      setAssetsPage(res.data);
     } catch (err) {
-      setPageError(getErrorMessage(err, 'Gagal memuat data.'));
+      setPageError(getErrorMessage(err, 'Gagal memuat data aset.'));
     } finally {
-      setLoading(false);
+      setAssetsLoading(false);
     }
-  }, []);
+  }, [assetPageNum, assetSearch, assetStatusFilter]);
+
+  const fetchLoans = useCallback(async () => {
+    setLoansLoading(true);
+    try {
+      const params = { page: loanPageNum, size: PAGE_SIZE };
+      if (loanSearch.trim()) params.search = loanSearch.trim();
+      if (loanStatusFilter) params.status = loanStatusFilter;
+      const res = await api.get('/api/admin/loans', { params });
+      setLoansPage(res.data);
+    } catch (err) {
+      setPageError(getErrorMessage(err, 'Gagal memuat data pengajuan.'));
+    } finally {
+      setLoansLoading(false);
+    }
+  }, [loanPageNum, loanSearch, loanStatusFilter]);
 
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    const timer = setTimeout(fetchAssets, 200);
+    return () => clearTimeout(timer);
+  }, [fetchAssets]);
+
+  useEffect(() => {
+    const timer = setTimeout(fetchLoans, 200);
+    return () => clearTimeout(timer);
+  }, [fetchLoans]);
 
   const openCreateAssetModal = () => {
     setEditingAsset(null);
@@ -107,7 +141,7 @@ export default function AdminPage() {
         showNotice('Aset berhasil ditambahkan.');
       }
       setAssetModalOpen(false);
-      await fetchData();
+      await fetchAssets();
     } catch (err) {
       setAssetFormError(getErrorMessage(err, 'Gagal menyimpan aset.'));
     } finally {
@@ -123,7 +157,7 @@ export default function AdminPage() {
       await api.delete(`/api/admin/assets/${deletingAsset.id}`);
       setDeletingAsset(null);
       showNotice('Aset berhasil dihapus.');
-      await fetchData();
+      await fetchAssets();
     } catch (err) {
       setDeleteError(getErrorMessage(err, 'Gagal menghapus aset.'));
     } finally {
@@ -155,7 +189,7 @@ export default function AdminPage() {
       const label = reviewTarget.action === 'approve' ? 'disetujui' : 'ditolak';
       setReviewTarget(null);
       showNotice(`Pengajuan berhasil ${label}.`);
-      await fetchData();
+      await fetchLoans();
     } catch (err) {
       setReviewError(getErrorMessage(err, 'Gagal memproses pengajuan.'));
     } finally {
@@ -169,7 +203,7 @@ export default function AdminPage() {
     try {
       await api.patch(`/api/admin/loans/${loan.id}/return`);
       showNotice(`Aset "${loan.assetName}" ditandai sudah dikembalikan.`);
-      await fetchData();
+      await fetchLoans();
     } catch (err) {
       setPageError(getErrorMessage(err, 'Gagal memperbarui status pengembalian.'));
     } finally {
@@ -195,165 +229,233 @@ export default function AdminPage() {
 
         {/* Tabel Aset */}
         <section>
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
             <h2 className="text-base font-semibold text-gray-900">Daftar Aset</h2>
-            <button
-              type="button"
-              onClick={openCreateAssetModal}
-              className="px-3 py-1.5 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 rounded cursor-pointer"
-            >
-              + Tambah Aset
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={assetSearch}
+                onChange={(e) => {
+                  setAssetSearch(e.target.value);
+                  setAssetPageNum(0);
+                }}
+                placeholder="Cari nama, kode, kategori..."
+                className="px-3 py-1.5 text-sm bg-white border border-gray-300 rounded focus:outline-none focus:border-gray-900"
+              />
+              <select
+                value={assetStatusFilter}
+                onChange={(e) => {
+                  setAssetStatusFilter(e.target.value);
+                  setAssetPageNum(0);
+                }}
+                className="px-3 py-1.5 text-sm bg-white border border-gray-300 rounded focus:outline-none focus:border-gray-900"
+              >
+                <option value="">Semua Status</option>
+                <option value="AVAILABLE">Tersedia</option>
+                <option value="UNAVAILABLE">Tidak Tersedia</option>
+              </select>
+              <button
+                type="button"
+                onClick={openCreateAssetModal}
+                className="px-3 py-1.5 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 rounded cursor-pointer"
+              >
+                + Tambah Aset
+              </button>
+            </div>
           </div>
 
-          <div className="bg-white border border-gray-200 rounded-lg overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-gray-50 text-gray-600 text-xs border-b border-gray-200">
-                <tr>
-                  <th className="px-4 py-2.5 font-medium">Kode Aset</th>
-                  <th className="px-4 py-2.5 font-medium">Nama</th>
-                  <th className="px-4 py-2.5 font-medium">Kategori</th>
-                  <th className="px-4 py-2.5 font-medium">Status</th>
-                  <th className="px-4 py-2.5 font-medium text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200">
-                {loading ? (
+          <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-gray-50 text-gray-600 text-xs border-b border-gray-200">
                   <tr>
-                    <td colSpan={5} className="px-4 py-6 text-center text-gray-400">
-                      Memuat...
-                    </td>
+                    <th className="px-4 py-2.5 font-medium">Kode Aset</th>
+                    <th className="px-4 py-2.5 font-medium">Nama</th>
+                    <th className="px-4 py-2.5 font-medium">Kategori</th>
+                    <th className="px-4 py-2.5 font-medium">Status</th>
+                    <th className="px-4 py-2.5 font-medium text-right">Aksi</th>
                   </tr>
-                ) : assets.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="px-4 py-6 text-center text-gray-400">
-                      Belum ada aset.
-                    </td>
-                  </tr>
-                ) : (
-                  assets.map((asset) => (
-                    <tr key={asset.id}>
-                      <td className="px-4 py-3 font-mono text-xs text-gray-700">
-                        {asset.assetCode}
-                      </td>
-                      <td className="px-4 py-3 font-medium text-gray-900">{asset.name}</td>
-                      <td className="px-4 py-3 text-gray-600">{asset.category}</td>
-                      <td className="px-4 py-3">
-                        <AssetStatusBadge status={asset.status} />
-                      </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap space-x-3">
-                        <button
-                          type="button"
-                          onClick={() => openEditAssetModal(asset)}
-                          className="text-xs font-medium text-gray-700 hover:text-gray-900 underline cursor-pointer"
-                        >
-                          Ubah
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDeletingAsset(asset);
-                            setDeleteError('');
-                          }}
-                          className="text-xs font-medium text-red-600 hover:text-red-800 underline cursor-pointer"
-                        >
-                          Hapus
-                        </button>
+                </thead>
+                <tbody className="divide-y divide-gray-200">
+                  {assetsLoading ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-6 text-center text-gray-400">
+                        Memuat...
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : assetsPage.content.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-6 text-center text-gray-400">
+                        Tidak ada aset ditemukan.
+                      </td>
+                    </tr>
+                  ) : (
+                    assetsPage.content.map((asset) => (
+                      <tr key={asset.id}>
+                        <td className="px-4 py-3 font-mono text-xs text-gray-700">
+                          {asset.assetCode}
+                        </td>
+                        <td className="px-4 py-3 font-medium text-gray-900">{asset.name}</td>
+                        <td className="px-4 py-3 text-gray-600">{asset.category}</td>
+                        <td className="px-4 py-3">
+                          <AssetStatusBadge status={asset.status} />
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap space-x-3">
+                          <button
+                            type="button"
+                            onClick={() => openEditAssetModal(asset)}
+                            className="text-xs font-medium text-gray-700 hover:text-gray-900 underline cursor-pointer"
+                          >
+                            Ubah
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeletingAsset(asset);
+                              setDeleteError('');
+                            }}
+                            className="text-xs font-medium text-red-600 hover:text-red-800 underline cursor-pointer"
+                          >
+                            Hapus
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <Pagination
+              page={assetsPage.page}
+              totalPages={assetsPage.totalPages}
+              totalElements={assetsPage.totalElements}
+              onPageChange={setAssetPageNum}
+            />
           </div>
         </section>
 
         {/* Tabel Semua Pengajuan */}
         <section>
-          <h2 className="text-base font-semibold text-gray-900 mb-3">Pengajuan Peminjaman</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <h2 className="text-base font-semibold text-gray-900">Pengajuan Peminjaman</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={loanSearch}
+                onChange={(e) => {
+                  setLoanSearch(e.target.value);
+                  setLoanPageNum(0);
+                }}
+                placeholder="Cari peminjam atau aset..."
+                className="px-3 py-1.5 text-sm bg-white border border-gray-300 rounded focus:outline-none focus:border-gray-900"
+              />
+              <select
+                value={loanStatusFilter}
+                onChange={(e) => {
+                  setLoanStatusFilter(e.target.value);
+                  setLoanPageNum(0);
+                }}
+                className="px-3 py-1.5 text-sm bg-white border border-gray-300 rounded focus:outline-none focus:border-gray-900"
+              >
+                <option value="">Semua Status</option>
+                <option value="PENDING">Menunggu</option>
+                <option value="APPROVED">Disetujui</option>
+                <option value="REJECTED">Ditolak</option>
+                <option value="RETURNED">Dikembalikan</option>
+              </select>
+            </div>
+          </div>
 
-          <div className="bg-white border border-gray-200 rounded-lg overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-gray-50 text-gray-600 text-xs border-b border-gray-200">
-                <tr>
-                  <th className="px-4 py-2.5 font-medium">Peminjam</th>
-                  <th className="px-4 py-2.5 font-medium">Aset</th>
-                  <th className="px-4 py-2.5 font-medium">Tanggal</th>
-                  <th className="px-4 py-2.5 font-medium">Keperluan</th>
-                  <th className="px-4 py-2.5 font-medium">Status</th>
-                  <th className="px-4 py-2.5 font-medium">Catatan</th>
-                  <th className="px-4 py-2.5 font-medium text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200">
-                {loading ? (
+          <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-gray-50 text-gray-600 text-xs border-b border-gray-200">
                   <tr>
-                    <td colSpan={7} className="px-4 py-6 text-center text-gray-400">
-                      Memuat...
-                    </td>
+                    <th className="px-4 py-2.5 font-medium">Peminjam</th>
+                    <th className="px-4 py-2.5 font-medium">Aset</th>
+                    <th className="px-4 py-2.5 font-medium">Tanggal</th>
+                    <th className="px-4 py-2.5 font-medium">Keperluan</th>
+                    <th className="px-4 py-2.5 font-medium">Status</th>
+                    <th className="px-4 py-2.5 font-medium">Catatan</th>
+                    <th className="px-4 py-2.5 font-medium text-right">Aksi</th>
                   </tr>
-                ) : loans.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-6 text-center text-gray-400">
-                      Belum ada pengajuan peminjaman.
-                    </td>
-                  </tr>
-                ) : (
-                  loans.map((loan) => (
-                    <tr key={loan.id}>
-                      <td className="px-4 py-3 text-gray-900">{loan.borrowerName}</td>
-                      <td className="px-4 py-3">
-                        <div className="text-gray-900">{loan.assetName}</div>
-                        <div className="text-xs font-mono text-gray-500">{loan.assetCode}</div>
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-gray-700">
-                        {loan.borrowDate} s/d {loan.returnDate}
-                      </td>
-                      <td className="px-4 py-3 text-gray-600 max-w-xs">{loan.purpose}</td>
-                      <td className="px-4 py-3">
-                        <LoanStatusBadge status={loan.status} />
-                      </td>
-                      <td className="px-4 py-3 text-gray-600 max-w-xs">
-                        {loan.adminNote || '-'}
-                      </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        {loan.status === 'PENDING' && (
-                          <div className="inline-flex gap-2">
-                            <button
-                              type="button"
-                              onClick={() => openReviewModal(loan, 'approve')}
-                              className="px-2.5 py-1 text-xs font-medium text-white bg-green-600 hover:bg-green-700 rounded cursor-pointer"
-                            >
-                              Setujui
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openReviewModal(loan, 'reject')}
-                              className="px-2.5 py-1 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded cursor-pointer"
-                            >
-                              Tolak
-                            </button>
-                          </div>
-                        )}
-                        {loan.status === 'APPROVED' && (
-                          <button
-                            type="button"
-                            disabled={returningLoanId === loan.id}
-                            onClick={() => handleMarkReturned(loan)}
-                            className="px-2.5 py-1 text-xs font-medium text-gray-700 border border-gray-300 hover:bg-gray-100 disabled:opacity-50 rounded cursor-pointer"
-                          >
-                            {returningLoanId === loan.id ? 'Memproses...' : 'Dikembalikan'}
-                          </button>
-                        )}
-                        {(loan.status === 'REJECTED' || loan.status === 'RETURNED') && (
-                          <span className="text-xs text-gray-400">-</span>
-                        )}
+                </thead>
+                <tbody className="divide-y divide-gray-200">
+                  {loansLoading ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-6 text-center text-gray-400">
+                        Memuat...
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : loansPage.content.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-6 text-center text-gray-400">
+                        Tidak ada pengajuan peminjaman.
+                      </td>
+                    </tr>
+                  ) : (
+                    loansPage.content.map((loan) => (
+                      <tr key={loan.id}>
+                        <td className="px-4 py-3 text-gray-900">{loan.borrowerName}</td>
+                        <td className="px-4 py-3">
+                          <div className="text-gray-900">{loan.assetName}</div>
+                          <div className="text-xs font-mono text-gray-500">{loan.assetCode}</div>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-gray-700">
+                          {loan.borrowDate} s/d {loan.returnDate}
+                        </td>
+                        <td className="px-4 py-3 text-gray-600 max-w-xs">{loan.purpose}</td>
+                        <td className="px-4 py-3">
+                          <LoanStatusBadge status={loan.status} />
+                        </td>
+                        <td className="px-4 py-3 text-gray-600 max-w-xs">
+                          {loan.adminNote || '-'}
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          {loan.status === 'PENDING' && (
+                            <div className="inline-flex gap-2">
+                              <button
+                                type="button"
+                                onClick={() => openReviewModal(loan, 'approve')}
+                                className="px-2.5 py-1 text-xs font-medium text-white bg-green-600 hover:bg-green-700 rounded cursor-pointer"
+                              >
+                                Setujui
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openReviewModal(loan, 'reject')}
+                                className="px-2.5 py-1 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded cursor-pointer"
+                              >
+                                Tolak
+                              </button>
+                            </div>
+                          )}
+                          {loan.status === 'APPROVED' && (
+                            <button
+                              type="button"
+                              disabled={returningLoanId === loan.id}
+                              onClick={() => handleMarkReturned(loan)}
+                              className="px-2.5 py-1 text-xs font-medium text-gray-700 border border-gray-300 hover:bg-gray-100 disabled:opacity-50 rounded cursor-pointer"
+                            >
+                              {returningLoanId === loan.id ? 'Memproses...' : 'Dikembalikan'}
+                            </button>
+                          )}
+                          {(loan.status === 'REJECTED' || loan.status === 'RETURNED') && (
+                            <span className="text-xs text-gray-400">-</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <Pagination
+              page={loansPage.page}
+              totalPages={loansPage.totalPages}
+              totalElements={loansPage.totalElements}
+              onPageChange={setLoanPageNum}
+            />
           </div>
         </section>
       </main>
