@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import api, { getErrorMessage } from '../api/client';
 import Modal from '../components/Modal';
 import Navbar from '../components/Navbar';
-import { AssetStatusBadge } from '../components/StatusBadge';
+import { AssetStatusBadge, LoanStatusBadge } from '../components/StatusBadge';
 
 const INITIAL_ASSET_FORM = {
   name: '',
@@ -13,6 +13,7 @@ const INITIAL_ASSET_FORM = {
 
 export default function AdminPage() {
   const [assets, setAssets] = useState([]);
+  const [loans, setLoans] = useState([]);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState('');
   const [notice, setNotice] = useState('');
@@ -29,6 +30,14 @@ export default function AdminPage() {
   const [deleteError, setDeleteError] = useState('');
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
 
+  // Loan Approve/Reject Modal
+  const [reviewTarget, setReviewTarget] = useState(null);
+  const [adminNote, setAdminNote] = useState('');
+  const [reviewError, setReviewError] = useState('');
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+
+  const [returningLoanId, setReturningLoanId] = useState(null);
+
   const showNotice = (msg) => {
     setNotice(msg);
     setTimeout(() => setNotice(''), 3500);
@@ -37,8 +46,12 @@ export default function AdminPage() {
   const fetchData = useCallback(async () => {
     setPageError('');
     try {
-      const assetsRes = await api.get('/api/admin/assets');
+      const [assetsRes, loansRes] = await Promise.all([
+        api.get('/api/admin/assets'),
+        api.get('/api/admin/loans'),
+      ]);
       setAssets(assetsRes.data);
+      setLoans(loansRes.data);
     } catch (err) {
       setPageError(getErrorMessage(err, 'Gagal memuat data.'));
     } finally {
@@ -115,6 +128,52 @@ export default function AdminPage() {
       setDeleteError(getErrorMessage(err, 'Gagal menghapus aset.'));
     } finally {
       setDeleteSubmitting(false);
+    }
+  };
+
+  const openReviewModal = (loan, action) => {
+    setReviewTarget({ loan, action });
+    setAdminNote('');
+    setReviewError('');
+  };
+
+  const handleSubmitReview = async (e) => {
+    e.preventDefault();
+    if (!reviewTarget) return;
+    setReviewError('');
+
+    if (reviewTarget.action === 'reject' && !adminNote.trim()) {
+      setReviewError('Catatan wajib diisi saat menolak pengajuan.');
+      return;
+    }
+
+    setReviewSubmitting(true);
+    try {
+      await api.patch(`/api/admin/loans/${reviewTarget.loan.id}/${reviewTarget.action}`, {
+        adminNote: adminNote.trim(),
+      });
+      const label = reviewTarget.action === 'approve' ? 'disetujui' : 'ditolak';
+      setReviewTarget(null);
+      showNotice(`Pengajuan berhasil ${label}.`);
+      await fetchData();
+    } catch (err) {
+      setReviewError(getErrorMessage(err, 'Gagal memproses pengajuan.'));
+    } finally {
+      setReviewSubmitting(false);
+    }
+  };
+
+  const handleMarkReturned = async (loan) => {
+    setPageError('');
+    setReturningLoanId(loan.id);
+    try {
+      await api.patch(`/api/admin/loans/${loan.id}/return`);
+      showNotice(`Aset "${loan.assetName}" ditandai sudah dikembalikan.`);
+      await fetchData();
+    } catch (err) {
+      setPageError(getErrorMessage(err, 'Gagal memperbarui status pengembalian.'));
+    } finally {
+      setReturningLoanId(null);
     }
   };
 
@@ -200,6 +259,95 @@ export default function AdminPage() {
                         >
                           Hapus
                         </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* Tabel Semua Pengajuan */}
+        <section>
+          <h2 className="text-base font-semibold text-gray-900 mb-3">Pengajuan Peminjaman</h2>
+
+          <div className="bg-white border border-gray-200 rounded-lg overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-gray-50 text-gray-600 text-xs border-b border-gray-200">
+                <tr>
+                  <th className="px-4 py-2.5 font-medium">Peminjam</th>
+                  <th className="px-4 py-2.5 font-medium">Aset</th>
+                  <th className="px-4 py-2.5 font-medium">Tanggal</th>
+                  <th className="px-4 py-2.5 font-medium">Keperluan</th>
+                  <th className="px-4 py-2.5 font-medium">Status</th>
+                  <th className="px-4 py-2.5 font-medium">Catatan</th>
+                  <th className="px-4 py-2.5 font-medium text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-200">
+                {loading ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-6 text-center text-gray-400">
+                      Memuat...
+                    </td>
+                  </tr>
+                ) : loans.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-6 text-center text-gray-400">
+                      Belum ada pengajuan peminjaman.
+                    </td>
+                  </tr>
+                ) : (
+                  loans.map((loan) => (
+                    <tr key={loan.id}>
+                      <td className="px-4 py-3 text-gray-900">{loan.borrowerName}</td>
+                      <td className="px-4 py-3">
+                        <div className="text-gray-900">{loan.assetName}</div>
+                        <div className="text-xs font-mono text-gray-500">{loan.assetCode}</div>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-gray-700">
+                        {loan.borrowDate} s/d {loan.returnDate}
+                      </td>
+                      <td className="px-4 py-3 text-gray-600 max-w-xs">{loan.purpose}</td>
+                      <td className="px-4 py-3">
+                        <LoanStatusBadge status={loan.status} />
+                      </td>
+                      <td className="px-4 py-3 text-gray-600 max-w-xs">
+                        {loan.adminNote || '-'}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        {loan.status === 'PENDING' && (
+                          <div className="inline-flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openReviewModal(loan, 'approve')}
+                              className="px-2.5 py-1 text-xs font-medium text-white bg-green-600 hover:bg-green-700 rounded cursor-pointer"
+                            >
+                              Setujui
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openReviewModal(loan, 'reject')}
+                              className="px-2.5 py-1 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded cursor-pointer"
+                            >
+                              Tolak
+                            </button>
+                          </div>
+                        )}
+                        {loan.status === 'APPROVED' && (
+                          <button
+                            type="button"
+                            disabled={returningLoanId === loan.id}
+                            onClick={() => handleMarkReturned(loan)}
+                            className="px-2.5 py-1 text-xs font-medium text-gray-700 border border-gray-300 hover:bg-gray-100 disabled:opacity-50 rounded cursor-pointer"
+                          >
+                            {returningLoanId === loan.id ? 'Memproses...' : 'Dikembalikan'}
+                          </button>
+                        )}
+                        {(loan.status === 'REJECTED' || loan.status === 'RETURNED') && (
+                          <span className="text-xs text-gray-400">-</span>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -313,6 +461,72 @@ export default function AdminPage() {
             {deleteSubmitting ? 'Menghapus...' : 'Hapus'}
           </button>
         </div>
+      </Modal>
+
+      {/* Modal Setujui / Tolak */}
+      <Modal
+        isOpen={Boolean(reviewTarget)}
+        onClose={() => setReviewTarget(null)}
+        title={reviewTarget?.action === 'approve' ? 'Setujui Pengajuan' : 'Tolak Pengajuan'}
+      >
+        {reviewError && (
+          <div className="mb-4 px-3 py-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded">
+            {reviewError}
+          </div>
+        )}
+        {reviewTarget && (
+          <div className="mb-4 text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded p-3 space-y-1">
+            <div>
+              <span className="font-medium text-gray-800">Peminjam:</span>{' '}
+              {reviewTarget.loan.borrowerName}
+            </div>
+            <div>
+              <span className="font-medium text-gray-800">Aset:</span> {reviewTarget.loan.assetName}{' '}
+              ({reviewTarget.loan.assetCode})
+            </div>
+            <div>
+              <span className="font-medium text-gray-800">Tanggal:</span>{' '}
+              {reviewTarget.loan.borrowDate} s/d {reviewTarget.loan.returnDate}
+            </div>
+          </div>
+        )}
+        <form onSubmit={handleSubmitReview} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Catatan {reviewTarget?.action === 'reject' ? '(wajib)' : '(opsional)'}
+            </label>
+            <textarea
+              rows={3}
+              value={adminNote}
+              onChange={(e) => setAdminNote(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-gray-300 rounded focus:outline-none focus:border-gray-900"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setReviewTarget(null)}
+              className="px-3.5 py-2 text-sm text-gray-700 border border-gray-300 rounded hover:bg-gray-100 cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={reviewSubmitting}
+              className={`px-3.5 py-2 text-sm font-medium text-white disabled:opacity-50 rounded cursor-pointer ${
+                reviewTarget?.action === 'approve'
+                  ? 'bg-green-600 hover:bg-green-700'
+                  : 'bg-red-600 hover:bg-red-700'
+              }`}
+            >
+              {reviewSubmitting
+                ? 'Memproses...'
+                : reviewTarget?.action === 'approve'
+                ? 'Setujui'
+                : 'Tolak'}
+            </button>
+          </div>
+        </form>
       </Modal>
     </div>
   );
