@@ -6,8 +6,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 @SpringBootApplication
 public class AssetlendingApplication {
 
-	public static void main(String[] args) {
-		SpringApplication.run(AssetlendingApplication.class, args);
-	}
+    public static void main(String[] args) {
+        SpringApplication.run(AssetlendingApplication.class, args);
+    }
 
 }
