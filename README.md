@@ -10,23 +10,43 @@ Aplikasi web sederhana untuk mengelola peminjaman aset kantor (laptop, proyektor
 
 ## Prasyarat
 
-- Java JDK 25 & Maven 3.9+
-- Node.js 20+ & npm
-- Docker (untuk menjalankan MySQL via `docker-compose.yml`), atau MySQL 8 lokal
+- **Cara tercepat:** cukup Docker & Docker Compose
+- **Cara manual (tanpa Docker untuk app):** Java JDK 25, Maven 3.9+, Node.js 20+, dan MySQL 8
 
 ## Cara Menjalankan di Lokal
 
-### 1. Jalankan Database MySQL
+### Opsi 1: Docker Compose
+
+Cukup jalankan dari root proyek:
+
+```bash
+docker compose up --build
+```
+
+Tunggu hingga ketiga container (`sreeya-mysql`, `sreeya-backend`, `sreeya-frontend`) aktif:
+- **Frontend:** `http://localhost:5173`
+- **Backend API:** `http://localhost:8080`
+- **MySQL:** `localhost:3306` (`asset_lending` / `root` / `rootpassword`)
+
+Untuk menghentikan container:
+
+```bash
+docker compose down
+```
+
+### Opsi 2: Manual di Lokal (Development)
+
+#### 1. Jalankan Database MySQL
 
 Dari root proyek:
 
 ```bash
-docker compose up -d
+docker compose up -d mysql
 ```
 
 Database `asset_lending` akan berjalan di `localhost:3306` (`root` / `rootpassword`).
 
-### 2. Jalankan Backend (Spring Boot)
+#### 2. Jalankan Backend (Spring Boot)
 
 ```bash
 cd backend
@@ -38,7 +58,7 @@ mvn spring-boot:run
 
 Backend berjalan di `http://localhost:8080`. Saat pertama kali dijalankan, `DataSeeder` otomatis mengisi akun demo dan 4 aset awal jika tabel masih kosong.
 
-### 3. Jalankan Frontend (React)
+#### 3. Jalankan Frontend (React)
 
 Buka terminal baru:
 

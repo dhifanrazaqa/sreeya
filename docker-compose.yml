@@ -10,6 +10,42 @@ services:
       - "3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-prootpassword"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  backend:
+    build:
+      context: ./backend
+    container_name: sreeya-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8080
+      DB_URL: jdbc:mysql://mysql:3306/asset_lending?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Jakarta
+      DB_USERNAME: root
+      DB_PASSWORD: rootpassword
+      JWT_SECRET: ${JWT_SECRET:-c3JlZXlhLWFzc2V0LWxlbmRpbmctZGV2LWp3dC1zZWNyZXQta2V5LTI1Ng==}
+      JWT_EXPIRATION_MS: 86400000
+      COOKIE_SECURE: "false"
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:8080
+    container_name: sreeya-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
 
 volumes:
   mysql_data:
